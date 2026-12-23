@@ -7,6 +7,9 @@
 // its disc is greyed with a note. Always shown, so players see they can add Black Arrow. The bottom left corner shows
 // the games' Language (settings.toml): a click on it, L or Y opens a list to choose from.
 // The top right corner shows this version, or a newer release on GitHub with a way to its page (the update check).
+// --play <rs3 | blackarrow> [--game=<copy>] starts that game without this window, from its copy anywhere on the PC, and
+// ends with it. --prepare [--rs3=<copy>] [--blackarrow=<copy>] builds the games' code without a window. RecompLauncher
+// uses both; what the games write goes in its folder then (RECOMPLAUNCHER_DATA), and it looks for new releases itself.
 // --dump <folder> writes the decoded pictures as .bmp (for checking the decoder); --shot the window's picture.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -16,6 +19,7 @@
 #endif
 #include <windows.h>
 #include <shellapi.h>
+#include <tlhelp32.h>
 #include <xinput.h>
 #include <winhttp.h>
 
@@ -37,6 +41,7 @@ namespace fs = std::filesystem;
 namespace {
 
 struct Game {
+    const wchar_t* id;      // --play's and --prepare's name for it
     const wchar_t* name;    // the exe and its folder
     const wchar_t* title;   // shown when its disc is missing
     uint32_t title_id;
@@ -48,11 +53,12 @@ struct Game {
 };
 
 Game g_games[2] = {
-    {L"RainbowSix3", L"Rainbow Six 3", 0x55530013},
-    {L"BlackArrow", L"Rainbow Six 3: Black Arrow", 0x55530037},
+    {L"rs3", L"RainbowSix3", L"Rainbow Six 3", 0x55530013},
+    {L"blackarrow", L"BlackArrow", L"Rainbow Six 3: Black Arrow", 0x55530037},
 };
 
 fs::path g_home;           // the launcher's folder
+fs::path g_data;           // the settings' folder: g_home, or RecompLauncher's for this game
 fs::path g_assets;
 int g_pick = -1;           // the half picked by keys or pad (-1: none, the mouse decides)
 int g_hover = -1;          // the half under the mouse
@@ -255,7 +261,7 @@ constexpr const wchar_t* kLanguages[] = {L"English", L"French", L"German", L"Ita
 constexpr int kLanguageCount = 5;
 int g_language = 0;
 
-fs::path SettingsFile() { return g_home / "settings.toml"; }
+fs::path SettingsFile() { return g_data / "settings.toml"; }
 
 // the settings file's top level "language = n" (before its first [section])
 int LoadLanguage() {
@@ -469,6 +475,7 @@ std::wstring LatestTag() {
 }
 
 void StartUpdateCheck() {
+    if (GetEnvironmentVariableW(L"RECOMPLAUNCHER", nullptr, 0)) return;  // it brings new releases itself
     std::thread([] {
         std::wstring tag = LatestTag();
         if (Newer(tag, kVersion)) {
@@ -596,12 +603,12 @@ bool Ease(float dt) {
 }
 
 void SaveLast(int k) {
-    WritePrivateProfileStringW(L"launcher", L"last", g_games[k].name, (g_home / "RS3Launcher.ini").c_str());
+    WritePrivateProfileStringW(L"launcher", L"last", g_games[k].name, (g_data / "RS3Launcher.ini").c_str());
 }
 
 int LoadLast() {
     wchar_t s[64] = {};
-    GetPrivateProfileStringW(L"launcher", L"last", L"", s, 64, (g_home / "RS3Launcher.ini").c_str());
+    GetPrivateProfileStringW(L"launcher", L"last", L"", s, 64, (g_data / "RS3Launcher.ini").c_str());
     for (int k = 0; k < 2; k++)
         if (_wcsicmp(s, g_games[k].name) == 0) return k;
     return 0;
@@ -765,6 +772,110 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+// --- without the window: --play and --prepare ------------------------------------------------------------------
+
+std::vector<std::wstring> g_args;
+
+// --name=value or --name value, empty without it
+std::wstring Option(const std::wstring& name) {
+    for (size_t i = 1; i < g_args.size(); i++) {
+        if (g_args[i].rfind(name + L"=", 0) == 0) return g_args[i].substr(name.size() + 1);
+        if (g_args[i] == name && i + 1 < g_args.size()) return g_args[i + 1];
+    }
+    return {};
+}
+
+// " --name=value" for a command line; a backslash at the end (D:\) would take the quote after it
+std::wstring Pass(const std::wstring& name, const std::wstring& value) {
+    return L" \"" + name + L"=" + value + (value.back() == L'\\' ? L"\\\"" : L"\"");
+}
+
+// for the program that started this one
+void Say(const std::string& line) {
+    DWORD written = 0;
+    WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), (line + "\n").c_str(), DWORD(line.size() + 1), &written, nullptr);
+}
+
+// a game that relaunches itself carries on in a new process: that one, null when it ended for good
+HANDLE Relaunched(DWORD parent, const std::wstring& exe, DWORD& id) {
+    HANDLE list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (list == INVALID_HANDLE_VALUE) return nullptr;
+    HANDLE next = nullptr;
+    PROCESSENTRY32W e{sizeof(e)};
+    for (BOOL more = Process32FirstW(list, &e); more && !next; more = Process32NextW(list, &e))
+        if (e.th32ParentProcessID == parent && _wcsicmp(e.szExeFile, exe.c_str()) == 0) {
+            next = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID);
+            id = e.th32ProcessID;
+        }
+    CloseHandle(list);
+    return next;
+}
+
+// a game's exe with these arguments and this program's output, until it ends; its exit code
+int Run(const Game& g, const std::wstring& arguments) {
+    fs::path dir = g_home / g.name;
+    std::wstring name = std::wstring(g.name) + L".exe", cmd = L"\"" + (dir / name).wstring() + L"\"" + arguments;
+    STARTUPINFOW si{sizeof(si)};
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
+    si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW((dir / name).c_str(), cmd.data(), nullptr, nullptr, TRUE, 0, nullptr, dir.c_str(), &si, &pi)) {
+        Say(fs::path(name).string() + " could not be started. Install the game again.");
+        return 1;
+    }
+    AllowSetForegroundWindow(pi.dwProcessId);
+    CloseHandle(pi.hThread);
+    for (;;) {
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        DWORD code = 1;
+        GetExitCodeProcess(pi.hProcess, &code);
+        HANDLE next = Relaunched(pi.dwProcessId, name, pi.dwProcessId);
+        CloseHandle(pi.hProcess);
+        if (!next) return int(code);
+        pi.hProcess = next;
+    }
+}
+
+// prepared.txt: a line for each game whose code is built. Taken out while it is built again
+bool Prepared(const Game& g) {
+    std::wifstream in(g_data / "prepared.txt");
+    for (std::wstring line; std::getline(in, line);)
+        if (line == g.name) return true;
+    return false;
+}
+
+void SetPrepared(const Game& g, bool on) {
+    std::wstring text;
+    for (const Game& other : g_games)
+        if (&other == &g ? on : Prepared(other)) text += std::wstring(other.name) + L"\n";
+    std::error_code ec;
+    if (text.empty()) fs::remove(g_data / "prepared.txt", ec);
+    else std::wofstream(g_data / "prepared.txt", std::ios::trunc) << text;
+}
+
+int Prepare() {
+    SetStdHandle(STD_ERROR_HANDLE, nullptr);  // the games repeat their log there: only progress and what went wrong is told
+    bool named = false, built = false;
+    for (const Game& g : g_games) {
+        std::wstring copy = Option(std::wstring(L"--") + g.id);
+        if (copy.empty()) continue;
+        named = true;
+        SetPrepared(g, false);
+        if (int code = Run(g, L" --prepare" + Pass(L"--input", g.id) + Pass(L"--game", copy))) return code;
+        SetPrepared(g, true);
+    }
+    if (named) return 0;
+    // no copy: what is built already only has to be this release's
+    for (const Game& g : g_games) {
+        if (!Prepared(g)) continue;
+        if (int code = Run(g, L" --prepare")) return code;
+        built = true;
+    }
+    if (!built) Say("Choose your copy of the game, then try again.");
+    return built ? 0 : 1;
+}
+
 }  // namespace
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
@@ -773,8 +884,20 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     GetModuleFileNameW(nullptr, self, MAX_PATH);
     g_home = fs::path(self).parent_path();
 
+    wchar_t data[32768];
+    DWORD length = GetEnvironmentVariableW(L"RECOMPLAUNCHER_DATA", data, DWORD(std::size(data)));
+    g_data = length ? fs::path(std::wstring(data, length)) : g_home;
+
     int argc = 0;
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    g_args.assign(argv, argv + argc);
+    if (std::find(g_args.begin(), g_args.end(), L"--prepare") != g_args.end()) return Prepare();
+    if (std::wstring id = Option(L"--play"); !id.empty())
+        for (const Game& g : g_games)
+            if (id == g.id) {
+                std::wstring copy = Option(L"--game");
+                return Run(g, copy.empty() ? L"" : Pass(L"--game", copy));
+            }
     FindGames();
     for (Game& g : g_games)
         if (g.found && !LoadArt(g)) g.art.clear();
