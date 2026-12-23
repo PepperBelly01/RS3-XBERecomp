@@ -431,7 +431,7 @@ bool PngEncoder(CLSID& out) {
     return false;
 }
 
-fs::path PackDir() { return app::ExeDir() / "textures" / "replacement"; }
+fs::path PackDir() { return app::DataDir() / "textures" / "replacement"; }
 fs::path Source(const Sheet& s) { return PackDir() / "@kbsrc" / (std::string(s.stem) + "_source.png"); }
 
 // The HUD texture's team panel frame (texels 0..226 x 290..342, a trapezoid with a lip at its bottom left that joins
