@@ -856,7 +856,7 @@ void SetPrepared(const Game& g, bool on) {
 
 int Prepare() {
     SetStdHandle(STD_ERROR_HANDLE, nullptr);  // the games repeat their log there: only progress and what went wrong is told
-    bool named = false, built = false;
+    bool named = false;
     for (const Game& g : g_games) {
         std::wstring copy = Option(std::wstring(L"--") + g.id);
         if (copy.empty()) continue;
@@ -866,14 +866,8 @@ int Prepare() {
         SetPrepared(g, true);
     }
     if (named) return 0;
-    // no copy: what is built already only has to be this release's
-    for (const Game& g : g_games) {
-        if (!Prepared(g)) continue;
-        if (int code = Run(g, L" --prepare")) return code;
-        built = true;
-    }
-    if (!built) Say("Choose your copy of the game, then try again.");
-    return built ? 0 : 1;
+    Say("Choose your copy of the game, then try again.");
+    return 1;
 }
 
 }  // namespace

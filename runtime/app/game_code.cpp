@@ -794,28 +794,12 @@ bool BuildWithLines(std::vector<Target>& targets) {
     return ok;
 }
 
-// this executable built its code before, from whatever copy: the stamp but for the xbe's SHA-1 at its end
-bool BuiltBefore(const Image& image) {
-    constexpr size_t kSha = 40;
-    std::string stamp, line;
-    std::error_code ec;
-    if (!StampFor(image, {}, stamp) || !fs::exists(CodeDll(image), ec)) return false;
-    std::ifstream f(StampFile(image));
-    if (!std::getline(f, line) || line.size() != stamp.size()) return false;
-    return line.compare(0, line.size() - kSha, stamp, 0, stamp.size() - kSha) == 0;
-}
-
 }  // namespace
 
 int PrepareOnly() {
     if (Argument(L"--game").empty()) {
-        for (const Image& image : Images())
-            if (!BuiltBefore(image)) {
-                Say(std::wstring(L"Your copy of ") + kGame.short_title + L" is needed to prepare the game. Choose it, then try again.");
-                return 1;
-            }
-        Say(L"progress 1 Already built");
-        return 0;
+        Say(L"Choose your copy of the game, then try again.");
+        return 1;
     }
     GameFiles game;
     std::wstring why;
