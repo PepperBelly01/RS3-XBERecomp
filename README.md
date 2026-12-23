@@ -4,6 +4,8 @@ An unofficial native PC port of the original Xbox versions of Tom Clancy's Rainb
 
 This port was created using the [Xbox XBE Recomp](https://github.com/TGP482/XboxXBE-Recomp) tool.
 
+<a href="https://recomplauncher.com/game/rs3-xberecomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 > [!NOTE]
 > This project does not include any game assets. You must provide the files from your own legally acquired copies of the games to install or build.
 
@@ -17,6 +19,12 @@ This port was created using the [Xbox XBE Recomp](https://github.com/TGP482/Xbox
 - Recomp settings can be adjusted in the game's own menu (**Options > Recomp Settings**, where the Xbox Live button was) or in the Settings overlay, opened with <kbd>F10</kbd> at any time. Both games share them, saved in `settings.toml` beside the launcher. Key bindings are set in the overlay.
 - Found a bug? Open the Settings overlay (<kbd>F10</kbd>) and click **Bug Report**: it puts a zip with the game's logs, settings and newest crash dump on your Desktop (your Windows user name is taken out of the logs) and opens the project's GitHub issue page. Attach the zip there and say what happened. After a crash, the game offers to make the report itself.
 - **Quit Game** in the Settings overlay closes the game (click it twice to confirm).
+
+### Command line
+
+- `RS3Launcher.exe --play rs3 --game="D:\Games\Rainbow Six 3.iso"` starts a game without the launcher's window, from a copy anywhere on your PC (`blackarrow` for Black Arrow). Without `--game` it uses the `assets` folder.
+- `RS3Launcher.exe --prepare --rs3="<copy>" --blackarrow="<copy>"` compiles the games' code ahead, without a window. Give one copy or both.
+- With RecompLauncher, everything the games write goes in the `recompdata` folder: saves in `<Game>\hdd`, logs in `logs`, the compiled code in `<Game>`, and `settings.toml`.
 
 ## Features
 
