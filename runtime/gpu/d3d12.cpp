@@ -1948,7 +1948,7 @@ constexpr uint32_t kShaderCacheMagic = 0x31435358;  // "XSC1"
 constexpr uint32_t kShaderCacheVersion = 1;         // bumped with the compile flags or the hashing
 void D3D12Backend::LoadCaches() {
     namespace fs = std::filesystem;
-    fs::path dir = app::ExeDir() / "cache";
+    fs::path dir = app::DataDir() / "cache";
     std::error_code ec;
     fs::create_directories(dir, ec);
     fs::path shaders = dir / "shaders.bin";
@@ -2044,7 +2044,7 @@ void D3D12Backend::SaveCaches(bool now) {
     if (told++ < 8) LOGR("d3d12: pipeline cache %zu KB serialized in %.1f ms, written in the background", out.size() / 1024, serialize_ms);
     auto write = [](std::vector<uint8_t> data) {
         namespace fs = std::filesystem;
-        fs::path dir = app::ExeDir() / "cache";
+        fs::path dir = app::DataDir() / "cache";
         fs::path tmp = dir / "pipelines.tmp";
         if (FILE* f = _wfopen(tmp.c_str(), L"wb")) {
             bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size();
@@ -5301,7 +5301,7 @@ void D3D12Backend::StartCapture() {
     char frame[16];
     snprintf(frame, sizeof(frame), "%02d", cap_n_++);
     std::error_code ec;
-    cap_dir_ = std::filesystem::weakly_canonical(app::ExeDir() / diag::CaptureDir() / cap_stamp_ / frame, ec);
+    cap_dir_ = std::filesystem::weakly_canonical(app::DataDir() / diag::CaptureDir() / cap_stamp_ / frame, ec);
     std::filesystem::create_directories(cap_dir_, ec);
     cap_ = _wfopen((cap_dir_ / "frame.txt").c_str(), L"w");
     cap_i_ = cap_rt_ = 0;
@@ -6385,7 +6385,7 @@ void D3D12Backend::SaveHistory() {
     char stamp[32];
     snprintf(stamp, sizeof(stamp), "%02u%02u%02u", tm.wHour, tm.wMinute, tm.wSecond);
     std::error_code ec;
-    auto dir = app::ExeDir() / "frames" / stamp;
+    auto dir = app::DataDir() / "frames" / stamp;
     std::filesystem::create_directories(dir, ec);
     FILE* txt = _wfopen((dir / "frames.txt").c_str(), L"w");
     for (uint32_t k = 0; k < n; k++) {  // oldest first: 000 .., the last the frame just presented

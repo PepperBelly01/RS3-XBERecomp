@@ -136,6 +136,15 @@ float Narrow();
 float HudExtent();
 
 std::filesystem::path ExeDir();
+// RECOMPLAUNCHER_DATA, the folder RecompLauncher gives a game for everything it writes; empty without it
+std::filesystem::path LauncherData();
+// this game's own files: saves, crash dumps, caches, textures and the code built from the player's copy. Beside the exe,
+// or in <LauncherData>\<GameInfo::name>
+std::filesystem::path DataDir();
+std::filesystem::path LogDir();  // DataDir's logs, or one folder for both games in LauncherData
+// a command line option's value (--name=value or --name value), empty without it
+std::wstring Argument(const wchar_t* name);
+bool Preparing();  // --prepare: the game's code is built without a window or a question, then the program ends
 // the launcher's folder when GameInfo::launcher is in the folder above this exe, else ExeDir: the compiler and the
 // settings file
 std::filesystem::path SharedDir();
@@ -148,7 +157,9 @@ struct GameFiles {
     std::filesystem::path dir;
     std::vector<uint8_t> xbe;
 };
-bool FindGame(GameFiles& game);
+// --game <path> names the copy instead of assets. With why the player is not told or asked anything: it says what is
+// wrong, and another release is refused
+bool FindGame(GameFiles& game, std::wstring* why = nullptr);
 // another game in the same assets folder (a release of several), by its xbe's title id: its extracted files' folder
 // or its disc image (one is set); false when it is not there. For borrowing that game's files (Ghost Recon 2's blood
 // from Summit Strike's disc)
@@ -160,6 +171,8 @@ std::string Sha1(const std::vector<uint8_t>& data);  // lower case hex
 // the recompiled code, <exe>.dll, built from the game in assets when missing or out of date (game_code.cpp) and
 // loaded; false after telling the player why the game cannot start, or when they chose not to start it yet
 bool PrepareGameCode(const GameFiles& game);
+// --prepare --game <path>: that build alone, told on stdout as "progress <0-1> <text>" lines; the exit code
+int PrepareOnly();
 int Instance();  // --instance N on the command line, 0 without: a second copy on this PC for system link tests
 void* Window();  // HWND
 void WaitWhileUnfocused();  // focus_pause.cpp: the game thread, at its Swap

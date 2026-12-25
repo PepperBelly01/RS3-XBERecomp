@@ -80,6 +80,7 @@ void LoadPlayers(const toml::table& t, std::array<PlayerDevices, kPlayers>& play
 
 std::filesystem::path SettingsFile() {
     static const std::filesystem::path file = [] {
+        if (!LauncherData().empty()) return LauncherData() / kGame.settings;
         std::filesystem::path dir = SharedDir();
         if (kGame.launcher && dir == ExeDir()) {
             auto games = dir.parent_path().parent_path().parent_path().parent_path();
