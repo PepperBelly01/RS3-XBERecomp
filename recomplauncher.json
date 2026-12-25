@@ -34,7 +34,8 @@
       "console": "xbox",
       "args": ["--play", "rs3", "--game={input:rs3}"],
       "inputs": ["rs3"],
-      "saves": ["{data}/RainbowSix3/hdd/E"]
+      "saves": ["{data}/RainbowSix3/hdd/E"],
+      "opens": "game"
     },
     {
       "id": "blackarrow",
@@ -42,7 +43,8 @@
       "console": "xbox",
       "args": ["--play", "blackarrow", "--game={input:blackarrow}"],
       "inputs": ["blackarrow"],
-      "saves": ["{data}/BlackArrow/hdd/E"]
+      "saves": ["{data}/BlackArrow/hdd/E"],
+      "opens": "game"
     }
   ],
   "config": [{"id": "main", "format": "toml", "file": [{"path": "{data}/settings.toml"}]}],
